@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>数组弃置游戏</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+  }
+  .game-container {
+    background: rgba(255,255,255,0.06);
+    backdrop-filter: blur(12px);
+    border-radius: 28px;
+    padding: 32px 36px;
+    max-width: 820px;
+    width: 100%;
+    box-shadow: 0 25px 60px rgba(0,0,0,0.5);
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  h1 {
+    text-align: center;
+    color: #f0e9ff;
+    font-weight: 600;
+    font-size: 28px;
+    letter-spacing: 2px;
+    margin-bottom: 6px;
+  }
+  .subtitle {
+    text-align: center;
+    color: rgba(240,233,255,0.55);
+    font-size: 14px;
+    margin-bottom: 20px;
+  }
+  .rule-box {
+    background: rgba(255,255,255,0.07);
+    border-radius: 14px;
+    padding: 12px 18px;
+    margin-bottom: 20px;
+    border-left: 4px solid #7c5cfc;
+    color: rgba(240,233,255,0.8);
+    font-size: 14px;
+    line-height: 1.7;
+  }
+  .rule-box strong { color: #c4b5fd; }
+
+  /* 状态栏 */
+  .status-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .status-item {
+    background: rgba(255,255,255,0.07);
+    border-radius: 10px;
+    padding: 8px 16px;
+    color: rgba(240,233,255,0.75);
+    font-size: 13px;
+  }
+  .status-item span { color: #e0d6ff; font-weight: 600; }
+
+  /* 卡片网格 */
+  .card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+    min-height: 120px;
+  }
+  .card {
+    position: relative;
+    background: linear-gradient(145deg, #2a2355, #1d1742);
+    border-radius: 16px;
+    padding: 18px 10px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    border: 2px solid rgba(124,92,252,0.2);
+    user-select: none;
+  }
+  .card:hover:not(.invalid):not(.selected) {
+    border-color: #7c5cfc;
+    transform: translateY(-3px);
+    box-shadow: 0 8px 25px rgba(124,92,252,0.25);
+  }
+  .card.invalid {
+    opacity: 0.35;
+    cursor: not-allowed;
+    border-color: rgba(255,80,80,0.25);
+  }
+  .card.invalid::after {
+    content: '✕';
+    position: absolute;
+    top: 4px;
+    right: 8px;
+    font-size: 14px;
+    color: #ff6b6b;
+  }
+  .card.selected {
+    border-color: #ffd43b;
+    box-shadow: 0 0 20px rgba(255,212,59,0.3);
+    background: linear-gradient(145deg, #3a2d15, #2a2210);
+  }
+  .card .label {
+    color: rgba(240,233,255,0.4);
+    font-size: 11px;
+    margin-bottom: 2px;
+  }
+  .card .coords {
+    font-size: 26px;
+    font-weight: 700;
+    color: #e0d6ff;
+    font-family: 'Courier New', monospace;
+    letter-spacing: 1px;
+  }
+  .card .coords small {
+    font-size: 16px;
+    color: rgba(240,233,255,0.35);
+    font-weight: 400;
+  }
+  .card .match-hint {
+    font-size: 11px;
+    color: #7c5cfc;
+    margin-top: 4px;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .card.valid .match-hint { opacity: 1; }
+
+  /* 上一张弃置 */
+  .last-discard-area {
+    background: rgba(255,255,255,0.04);
+    border-radius: 14px;
+    padding: 12px 18px;
+    margin-bottom: 18px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    border: 1px dashed rgba(255,255,255,0.08);
+    min-height: 52px;
+  }
+  .last-discard-area .label-text {
+    color: rgba(240,233,255,0.45);
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .last-discard-area .discard-value {
+    font-family: 'Courier New', monospace;
+    font-size: 20px;
+    font-weight: 700;
+    color: #ffd43b;
+  }
+  .last-discard-area .discard-empty {
+    color: rgba(240,233,255,0.25);
+    font-size: 13px;
+    font-style: italic;
+  }
+  .last-discard-area .match-lines {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .match-tag {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .match-tag.x-match { background: rgba(124,92,252,0.25); color: #b7a5ff; }
+  .match-tag.y-match { background: rgba(252,92,124,0.25); color: #ffa5b7; }
+
+  /* 操作按钮 */
+  .action-bar {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 20px;
+  }
+  .btn {
+    padding: 10px 24px;
+    border: none;
+    border-radius: 12px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-family: inherit;
+  }
+  .btn:active { transform: scale(0.96); }
+  .btn-primary {
+    background: linear-gradient(135deg, #7c5cfc, #5b3cd4);
+    color: #fff;
+    box-shadow: 0 6px 20px rgba(124,92,252,0.3);
+  }
+  .btn-primary:hover { box-shadow: 0 8px 28px rgba(124,92,252,0.45); }
+  .btn-secondary {
+    background: rgba(255,255,255,0.08);
+    color: rgba(240,233,255,0.7);
+    border: 1px solid rgba(255,255,255,0.1);
+  }
+  .btn-secondary:hover { background: rgba(255,255,255,0.14); }
+  .btn-success {
+    background: linear-gradient(135deg, #2ecc71, #1db954);
+    color: #fff;
+    box-shadow: 0 6px 20px rgba(46,204,113,0.3);
+  }
+  .btn-success:hover { box-shadow: 0 8px 28px rgba(46,204,113,0.45); }
+  .btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+    transform: none !important;
+  }
+
+  /* 消息/胜利区域 */
+  .message-area {
+    text-align: center;
+    margin-bottom: 16px;
+    min-height: 32px;
+  }
+  .message-area .msg {
+    display: none;
+    padding: 10px 16px;
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .message-area .msg.show { display: inline-block; }
+  .msg-error { background: rgba(255,80,80,0.15); color: #ff8a8a; }
+  .msg-info { background: rgba(124,92,252,0.15); color: #b7a5ff; }
+  .msg-success { background: rgba(46,204,113,0.15); color: #6be6a1; }
+
+  /* 胜利弹窗覆盖层 */
+  .victory-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    backdrop-filter: blur(8px);
+    z-index: 100;
+    justify-content: center;
+    align-items: center;
+  }
+  .victory-overlay.show { display: flex; }
+  .victory-modal {
+    background: linear-gradient(135deg, #1a1535, #2a2355);
+    border-radius: 28px;
+    padding: 40px 48px;
+    max-width: 460px;
+    width: 90%;
+    text-align: center;
+    border: 1px solid rgba(124,92,252,0.3);
+    box-shadow: 0 40px 80px rgba(0,0,0,0.6);
+  }
+  .victory-modal h2 {
+    font-size: 36px;
+    color: #ffd43b;
+    margin-bottom: 8px;
+  }
+  .victory-modal .emoji-big {
+    font-size: 64px;
+    margin-bottom: 8px;
+  }
+  .victory-modal p {
+    color: rgba(240,233,255,0.7);
+    margin-bottom: 24px;
+    font-size: 15px;
+  }
+  .victory-modal .btn-group {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  /* 自定义设置面板 */
+  .settings-panel {
+    display: none;
+    background: rgba(0,0,0,0.3);
+    border-radius: 16px;
+    padding: 20px 24px;
+    margin-bottom: 16px;
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+  .settings-panel.show { display: block; }
+  .settings-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 20px;
+    margin-bottom: 16px;
+  }
+  .settings-grid label {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    color: rgba(240,233,255,0.6);
+    font-size: 12px;
+  }
+  .settings-grid input {
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 8px;
+    padding: 8px 12px;
+    color: #e0d6ff;
+    font-size: 15px;
+    font-family: monospace;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .settings-grid input:focus {
+    border-color: #7c5cfc;
+  }
+  .settings-grid input[type=number] { -moz-appearance: textfield; }
+  .settings-grid input::-webkit-outer-spin-button,
+  .settings-grid input::-webkit-inner-spin-button { -webkit-appearance: none; }
+
+  .empty-state {
+    grid-column: 1 / -1;
+    text-align: center;
+    color: rgba(240,233,255,0.2);
+    padding: 30px 0;
+    font-size: 15px;
+  }
+
+  /* 响应式 */
+  @media (max-width: 500px) {
+    .game-container { padding: 20px 16px; }
+    .card-grid { grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 8px; }
+    .card { padding: 14px 8px; }
+    .card .coords { font-size: 20px; }
+    .settings-grid { grid-template-columns: 1fr; }
+    .victory-modal { padding: 28px 20px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="game-container" id="app">
+  <h1>🎯 数组弃置</h1>
+  <div class="subtitle">匹配分量，清空列表</div>
+
+  <div class="rule-box">
+    <strong>📖 规则：</strong>每次弃置的数组必须与<strong>上一次弃置的数组</strong>至少有一个分量相同（<strong>x 相等</strong> 或 <strong>y 相等</strong>）。第一弃任意。你也可以选择"跳过"来增加一个新数组。
+  </div>
+
+  <!-- 状态 -->
+  <div class="status-bar">
+    <div class="status-item">剩余: <span id="remainingCount">0</span></div>
+    <div class="status-item">弃置: <span id="discardCount">0</span></div>
+    <div class="status-item">x范围: <span id="xRange">[0, 3]</span></div>
+    <div class="status-item">y范围: <span id="yRange">[0, 9]</span></div>
+  </div>
+
+  <!-- 上一步弃置 -->
+  <div class="last-discard-area" id="lastDiscardArea">
+    <span class="label-text">⬆ 上一弃置</span>
+    <span class="discard-empty" id="discardEmptyLabel">尚未弃置（第一弃任意）</span>
+    <span class="discard-value" id="discardValue" style="display:none"></span>
+    <div class="match-lines" id="matchTags" style="display:none"></div>
+  </div>
+
+  <!-- 卡片网格 -->
+  <div class="card-grid" id="cardGrid"></div>
+
+  <!-- 消息 -->
+  <div class="message-area">
+    <div class="msg" id="messageBox"></div>
+  </div>
+
+  <!-- 操作 -->
+  <div class="action-bar">
+    <button class="btn btn-secondary" id="skipBtn">⏭ 跳过（加新数组）</button>
+    <button class="btn btn-secondary" id="resetBtn">🔄 重新开始</button>
+    <button class="btn btn-secondary" id="settingsToggleBtn">⚙ 自定义</button>
+  </div>
+
+  <!-- 自定义面板 -->
+  <div class="settings-panel" id="settingsPanel">
+    <div class="settings-grid">
+      <label>初始数量 <input type="number" id="setCount" value="7" min="1" max="50"></label>
+      <label>x 最小值 <input type="number" id="setXMin" value="0"></label>
+      <label>x 最大值 <input type="number" id="setXMax" value="3"></label>
+      <label>y 最小值 <input type="number" id="setYMin" value="0"></label>
+      <label>y 最大值 <input type="number" id="setYMax" value="9"></label>
+    </div>
+    <button class="btn btn-primary" id="applySettingsBtn">✅ 应用并开始</button>
+  </div>
+</div>
+
+<!-- 胜利弹窗 -->
+<div class="victory-overlay" id="victoryOverlay">
+  <div class="victory-modal">
+    <div class="emoji-big">🎉</div>
+    <h2>胜利！</h2>
+    <p>你成功弃置了所有数组！列表已清空 🧹</p>
+    <div class="btn-group">
+      <button class="btn btn-success" id="victoryReplay">🔄 再玩一次</button>
+      <button class="btn btn-primary" id="victoryCustom">⚙ 自定义</button>
+      <button class="btn btn-secondary" style="color:#fff" id="victoryClose">关闭</button>
+    </div>
+  </div>
+</div>
+
+<script>
+class Game {
+  constructor() {
+    this.initialCount = 7;
+    this.xMin = 0; this.xMax = 3;
+    this.yMin = 0; this.yMax = 9;
+    this.arrays = [];
+    this.lastDiscarded = null;
+    this.discardHistory = [];
+    this.gameOver = false;
+    this.selectedIndex = null;
+  }
+
+  rand(min, max) {
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+  }
+
+  generateArray() {
+    return { x: this.rand(this.xMin, this.xMax), y: this.rand(this.yMin, this.yMax) };
+  }
+
+  init() {
+    this.arrays = Array.from({ length: this.initialCount }, () => this.generateArray());
+    this.lastDiscarded = null;
+    this.discardHistory = [];
+    this.gameOver = false;
+    this.selectedIndex = null;
+  }
+
+  isValid(arr) {
+    if (this.lastDiscarded === null) return true;
+    return arr.x === this.lastDiscarded.x || arr.y === this.lastDiscarded.y;
+  }
+
+  getValidIndices() {
+    return this.arrays
+      .map((a, i) => ({ ...a, index: i, valid: this.isValid(a) }))
+      .map(item => item.valid ? item.index : -1)
+      .filter(i => i !== -1);
+  }
+
+  discard(index) {
+    if (index < 0 || index >= this.arrays.length) return null;
+    const item = this.arrays[index];
+    if (!this.isValid(item)) return null;
+    this.arrays.splice(index, 1);
+    this.lastDiscarded = item;
+    this.discardHistory.push(item);
+    this.selectedIndex = null;
+    if (this.arrays.length === 0) {
+      this.gameOver = true;
+    }
+    return item;
+  }
+
+  skip() {
+    const newArr = this.generateArray();
+    this.arrays.push(newArr);
+    return newArr;
+  }
+}
+
+// ---------- UI ----------
+const game = new Game();
+
+const $ = id => document.getElementById(id);
+const cardGrid = $('cardGrid');
+const remainingCount = $('remainingCount');
+const discardCount = $('discardCount');
+const xRange = $('xRange');
+const yRange = $('yRange');
+const lastDiscardArea = $('lastDiscardArea');
+const discardEmptyLabel = $('discardEmptyLabel');
+const discardValue = $('discardValue');
+const matchTags = $('matchTags');
+const messageBox = $('messageBox');
+const victoryOverlay = $('victoryOverlay');
+const settingsPanel = $('settingsPanel');
+
+let messageTimeout = null;
+
+function showMessage(text, type = 'info') {
+  if (messageTimeout) clearTimeout(messageTimeout);
+  messageBox.textContent = text;
+  messageBox.className = `msg show msg-${type}`;
+  messageTimeout = setTimeout(() => { messageBox.className = 'msg'; }, 2500);
+}
+
+function updateUI() {
+  // 状态
+  remainingCount.textContent = game.arrays.length;
+  discardCount.textContent = game.discardHistory.length;
+  xRange.textContent = `[${game.xMin}, ${game.xMax}]`;
+  yRange.textContent = `[${game.yMin}, ${game.yMax}]`;
+
+  // 上一弃置
+  if (game.lastDiscarded === null) {
+    discardEmptyLabel.style.display = 'inline';
+    discardValue.style.display = 'none';
+    matchTags.style.display = 'none';
+  } else {
+    discardEmptyLabel.style.display = 'none';
+    discardValue.style.display = 'inline';
+    discardValue.textContent = `(${game.lastDiscarded.x}, ${game.lastDiscarded.y})`;
+    // 匹配标签
+    matchTags.style.display = 'flex';
+    matchTags.innerHTML = '';
+    const xtag = document.createElement('span');
+    xtag.className = 'match-tag x-match';
+    xtag.textContent = `x=${game.lastDiscarded.x}`;
+    matchTags.appendChild(xtag);
+    const ytag = document.createElement('span');
+    ytag.className = 'match-tag y-match';
+    ytag.textContent = `y=${game.lastDiscarded.y}`;
+    matchTags.appendChild(ytag);
+  }
+
+  // 卡片
+  cardGrid.innerHTML = '';
+  if (game.arrays.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.textContent = '✨ 列表已空，你赢了！ ✨';
+    cardGrid.appendChild(empty);
+  } else {
+    game.arrays.forEach((arr, i) => {
+      const valid = game.isValid(arr);
+      const card = document.createElement('div');
+      card.className = 'card' + (valid ? ' valid' : ' invalid');
+      if (game.selectedIndex === i) card.classList.add('selected');
+      card.dataset.index = i;
+
+      card.innerHTML = `
+        <div class="label">#${i}</div>
+        <div class="coords">${arr.x}<small>,</small> ${arr.y}</div>
+        <div class="match-hint">${valid ? (game.lastDiscarded === null ? '✓ 任意' : '✓ 可弃') : '✕ 不匹配'}</div>
+      `;
+
+      if (valid) {
+        card.addEventListener('click', () => {
+          if (game.gameOver) return;
+          game.selectedIndex = i;
+          doDiscard(i);
+        });
+      }
+      cardGrid.appendChild(card);
+    });
+  }
+}
+
+function doDiscard(index) {
+  const result = game.discard(index);
+  if (!result) {
+    showMessage('❌ 操作不合法，请选择符合条件的数组', 'error');
+    return;
+  }
+  showMessage(`✅ 弃置了 (${result.x}, ${result.y})`, 'success');
+  updateUI();
+  if (game.gameOver) {
+    setTimeout(() => { victoryOverlay.classList.add('show'); }, 400);
+  }
+}
+
+function doSkip() {
+  if (game.gameOver) return;
+  const newArr = game.skip();
+  showMessage(`⏭ 跳过，添加了新数组 (${newArr.x}, ${newArr.y})`, 'info');
+  updateUI();
+}
+
+function resetGame() {
+  game.init();
+  victoryOverlay.classList.remove('show');
+  settingsPanel.classList.remove('show');
+  showMessage('🔄 新的一局！', 'info');
+  updateUI();
+}
+
+function applySettings() {
+  const count = parseInt($('setCount').value) || 7;
+  const xMin = parseInt($('setXMin').value) || 0;
+  const xMax = parseInt($('setXMax').value) || 3;
+  const yMin = parseInt($('setYMin').value) || 0;
+  const yMax = parseInt($('setYMax').value) || 9;
+  if (xMin > xMax || yMin > yMax) {
+    showMessage('❌ 范围无效，最小值不能大于最大值', 'error');
+    return;
+  }
+  game.initialCount = Math.max(1, count);
+  game.xMin = xMin; game.xMax = xMax;
+  game.yMin = yMin; game.yMax = yMax;
+  game.init();
+  victoryOverlay.classList.remove('show');
+  settingsPanel.classList.remove('show');
+  showMessage('✅ 设置已应用，开始新游戏！', 'success');
+  updateUI();
+}
+
+// ---------- 事件绑定 ----------
+$('skipBtn').addEventListener('click', doSkip);
+$('resetBtn').addEventListener('click', resetGame);
+$('settingsToggleBtn').addEventListener('click', () => {
+  // 把当前值填入
+  $('setCount').value = game.initialCount;
+  $('setXMin').value = game.xMin;
+  $('setXMax').value = game.xMax;
+  $('setYMin').value = game.yMin;
+  $('setYMax').value = game.yMax;
+  settingsPanel.classList.toggle('show');
+});
+$('applySettingsBtn').addEventListener('click', applySettings);
+
+// 胜利弹窗
+$('victoryReplay').addEventListener('click', resetGame);
+$('victoryCustom').addEventListener('click', () => {
+  victoryOverlay.classList.remove('show');
+  $('setCount').value = game.initialCount;
+  $('setXMin').value = game.xMin;
+  $('setXMax').value = game.xMax;
+  $('setYMin').value = game.yMin;
+  $('setYMax').value = game.yMax;
+  settingsPanel.classList.add('show');
+});
+$('victoryClose').addEventListener('click', () => {
+  victoryOverlay.classList.remove('show');
+});
+
+// 键盘输入数字快捷操作
+document.addEventListener('keydown', (e) => {
+  if (game.gameOver) return;
+  if (e.key >= '0' && e.key <= '9') {
+    const idx = parseInt(e.key);
+    if (idx < game.arrays.length && game.isValid(game.arrays[idx])) {
+      doDiscard(idx);
+    } else if (idx < game.arrays.length) {
+      showMessage(`❌ #${idx} 不符合条件`, 'error');
+    }
+  }
+  if (e.key === 'n' || e.key === 'N') {
+    doSkip();
+  }
+});
+
+// ---------- 启动 ----------
+game.init();
+updateUI();
+</script>
+</body>
+</html>
